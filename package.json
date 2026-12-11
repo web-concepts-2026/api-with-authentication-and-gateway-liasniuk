@@ -1,0 +1,30 @@
+{
+  "name": "authentication_web",
+  "version": "1.0.0",
+  "description": "",
+  "main": "server.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "start": "node --env-file=.env server.js",
+    "dev": "node --watch --env-file=.env server.js",
+    "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/web-concepts-2026/api-with-authentication-and-gateway-liasniuk.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/web-concepts-2026/api-with-authentication-and-gateway-liasniuk/issues"
+  },
+  "homepage": "https://github.com/web-concepts-2026/api-with-authentication-and-gateway-liasniuk#readme",
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.9"
+  }
+}
