@@ -1,4 +1,17 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const TOKEN_KEY = 'jwt_token';
+
+    const loginSection = document.getElementById('login-section');
+    const shopSection = document.getElementById('shop-section');
+    const loginForm = document.getElementById('login-form');
+    const loginInput = document.getElementById('login-input');
+    const passwordInput = document.getElementById('password-input');
+    const loginError = document.getElementById('login-error');
+
+    const userBar = document.getElementById('user-bar');
+    const currentUserEl = document.getElementById('current-user');
+    const logoutBtn = document.getElementById('logout-btn');
+    
     const productsSection = document.getElementById('products');
     const statusEl = document.getElementById('status');
     const paginationNav = document.getElementById('pagination');
@@ -10,11 +23,81 @@ document.addEventListener('DOMContentLoaded', () => {
     let currPage = 1;
     const limit = 8;
 
+    function parseJwtPayload(token) {
+        try {
+            const parts = token.split('.');
+            if (parts.length !== 3) return null;
+            const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+            const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+            return JSON.parse(atob(padded));
+        } catch {
+            return null;
+        }
+    }
+
+    function getValidSession() {
+        const token = localStorage.getItem(TOKEN_KEY);
+        if (!token) return null;
+
+        const payload = parseJwtPayload(token);
+        const nowInSeconds = Math.floor(Date.now() / 1000);
+
+        if (!payload || typeof payload.exp !== 'number' || nowInSeconds >= payload.exp) {
+            localStorage.removeItem(TOKEN_KEY);
+            return null;
+        }
+
+        return { token, payload };
+    }
+
+    function showLoginView(message = '') {
+        shopSection.hidden = true;
+        userBar.hidden = true;
+        loginSection.hidden = false;
+        productsSection.replaceChildren();
+
+        if (message) {
+            loginError.textContent = message;
+            loginError.hidden = false;
+        } else {
+            loginError.textContent = '';
+            loginError.hidden = true;
+        }
+    }
+
+    function showShopView(login) {
+        loginSection.hidden = true;
+        loginError.hidden = true;
+        userBar.hidden = false;
+        currentUserEl.textContent = login || 'user';
+        shopSection.hidden = false;
+    }
+
+    function logout(message = '') {
+        localStorage.removeItem(TOKEN_KEY);
+        currPage = 1;
+        showLoginView(message);
+    }
     async function fetchProducts(page = 1) {
+        const session = getValidSession();
+        if (!session) {
+            logout('Session expired');
+            return;
+        }
+        
         if (statusEl) statusEl.textContent = '';
         
         try{
-            const response = await fetch(`https://http-api-1.zavhorodnii.org/api/products?page=${page}&limit=${limit}`);
+            const response = await fetch(`/api/products?page=${page}&limit=${limit}`, {
+                headers: {
+                    Authorization: `Bearer ${session.token}`,
+                },
+            });
+            if (response.status === 401) {
+                logout('Session expired or unauthorized');
+                return;
+            }
+            
             if (!response.ok){
                 throw new Error(`Network error: ${response.status}`);
 
@@ -171,6 +254,48 @@ document.addEventListener('DOMContentLoaded', () => {
             nextBtn.disabled = !pagination.hasNext;
         }
     }
+
+    loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        loginError.hidden = true;
+
+        const login = loginInput.value.trim();
+        const password = passwordInput.value;
+
+        try {
+            const response = await fetch('/auth', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ login, password }),
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                loginError.textContent = data.error || 'Invalid login or password';
+                loginError.hidden = false;
+                return;
+            }
+
+            localStorage.setItem(TOKEN_KEY, data.token);
+            passwordInput.value = '';
+
+            const session = getValidSession();
+            if (session) {
+                showShopView(session.payload.login);
+                fetchProducts(1);
+            }
+        } catch (err) {
+            console.error('Login error:', err);
+            loginError.textContent = 'Server error during sign in';
+            loginError.hidden = false;
+        }
+    });
+    
+    logoutBtn.addEventListener('click', () => {
+        logout();
+    });
+    
     if(prevBtn){
         prevBtn.addEventListener('click', () => {
             if(currPage > 1){
@@ -183,8 +308,13 @@ document.addEventListener('DOMContentLoaded', () => {
             fetchProducts(currPage+1);
         });
     }
-    fetchProducts(currPage);
 
-
-
+    const initialSession = getValidSession();
+    if (initialSession) {
+        showShopView(initialSession.payload.login);
+        fetchProducts(currPage);
+    } else {
+        showLoginView();
+    }
+    
 });
